@@ -149,6 +149,17 @@ export async function expandSuggest(q, { hl = 'ar', gl = 'EG' } = {}) {
   return { childCount: ytKids.size, googleChildCount: webKids.size, positions, related, ytKids: [...ytKids], webKids: [...webKids] };
 }
 
+// Video ideas: expand the niche with question + list seeds via real autocomplete.
+export async function videoIdeas(q, { hl = 'ar', gl = 'EG' } = {}) {
+  const base = q.trim().toLowerCase();
+  const Q = ['ازاي', 'ليه', 'ايه', 'امتى', 'فين', 'هل', 'how to', 'why', 'what is'];
+  const L = ['افضل', 'اسرار', 'انواع', 'طريقة', 'الفرق بين', 'افضل انواع', 'top', 'best', 'vs', 'review', 'tutorial'];
+  const run = (seeds) => Promise.all(seeds.flatMap((sd) => [suggest(`${sd} ${q}`, { hl, gl, ds: 'yt' }), suggest(`${sd} ${q}`, { hl, gl, ds: '' })]));
+  const [qs, ls] = await Promise.all([run(Q), run(L)]);
+  const pick = (lists) => { const set = new Set(); for (const l of lists) for (const x of l) { const k = String(x).trim(); if (k && k.toLowerCase() !== base && [...k].length > [...base].length) set.add(k); } return [...set]; };
+  return { questions: pick(qs).slice(0, 24), lists: pick(ls).slice(0, 24) };
+}
+
 // Real Google Trends via a proxy the user owns (see worker.js). Cached 12h. null if unavailable.
 export async function trendsVolume(keyword, { geo, hl = 'ar' } = {}) {
   const proxy = store.get('proxyUrl');

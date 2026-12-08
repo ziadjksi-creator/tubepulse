@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "TubePulse — إضافة يوتيوب",
+  "version": "1.0.0",
+  "description": "يعرض سكور SEO والتاجات والمشاهدات/ساعة والأرباح التقديرية جوه صفحات يوتيوب، وزر للتحليل الكامل.",
+  "action": { "default_popup": "popup.html", "default_title": "TubePulse" },
+  "content_scripts": [
+    { "matches": ["*://www.youtube.com/*"], "js": ["reader.js"], "run_at": "document_start", "world": "MAIN" },
+    { "matches": ["*://www.youtube.com/*"], "js": ["lib-ext.js", "content.js"], "css": ["overlay.css"], "run_at": "document_idle" }
+  ]
+}

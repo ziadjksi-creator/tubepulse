@@ -8,7 +8,7 @@ let APP_VERSION = '';
 
 const TABS = [
   ['keywords', '🔑 الكلمات'], ['video', '🎬 تحليل فيديو'], ['channel', '📺 تحليل قناة'],
-  ['trending', '🔥 الترند'], ['outliers', '🚀 Outliers'], ['titles', '✍️ العناوين'],
+  ['trending', '🔥 الترند'], ['outliers', '🚀 Outliers'], ['ideas', '💡 أفكار'], ['titles', '✍️ العناوين'],
   ['tags', '🏷️ التاجات'], ['competitors', '⚔️ المنافسين'], ['saved', '⭐ المحفوظات'],
   ['earnings', '💰 الأرباح'], ['settings', '⚙️ الإعدادات'],
 ];
@@ -162,6 +162,24 @@ V.outliers = (q = '') => {
   if (q) $('#f').requestSubmit();
 };
 
+V.ideas = (q = '') => {
+  view.innerHTML = `<div class="card"><h2>💡 أفكار فيديوهات</h2><form class="row" id="f"><input class="grow" id="q" placeholder="النيش أو الموضوع… مثلاً: قصص رعب" value="${esc(decodeURIComponent(q))}"><button class="btn">هات أفكار</button></form><p class="muted" style="font-size:12px">أفكار حقيقية مبنية على أسئلة الجمهور في بحث يوتيوب وجوجل.</p></div><div id="out"></div>`;
+  $('#f').onsubmit = (e) => { e.preventDefault(); location.hash = 'ideas/' + encodeURIComponent($('#q').value.trim()); };
+  if (q) runIdeas(decodeURIComponent(q));
+};
+async function runIdeas(q) {
+  const out = $('#out'); out.innerHTML = loading('بنجمع الأفكار…');
+  try {
+    const [idea, trends] = await Promise.all([
+      A.videoIdeas(q, { hl: lang(), gl: region() }),
+      A.trendsVolume(q, { geo: region(), hl: lang() }),
+    ]);
+    const rising = (trends?.rising || []).slice(0, 12);
+    const list = (title, arr) => `<div class="card"><div class="row" style="justify-content:space-between"><h3>${title} (${arr.length})</h3>${arr.length ? `<button class="ghost" data-act="copy" data-text="${esc(arr.join('\n'))}">📋 انسخ</button>` : ''}</div>${arr.map((x) => `<div class="chk row" style="justify-content:space-between"><span>${esc(x)}</span><span><b class="muted">${L.scoreTitle(x, q).score}</b> <button class="ghost" data-kw="${esc(x)}">حلّل</button></span></div>`).join('') || '<span class="muted">مفيش</span>'}</div>`;
+    out.innerHTML = list('❓ أسئلة الجمهور', idea.questions) + list('📋 قوائم ومقارنات', idea.lists) +
+      (rising.length ? `<div class="card"><h3>🔺 صاعدة الآن (Trends)</h3>${rising.map((r) => `<span class="chip" data-kw="${esc(r.query || r)}">${esc(r.query || r)}${r.value ? ` <span class="pos">+${esc(r.value)}</span>` : ''}</span>`).join('')}</div>` : '');
+  } catch (e) { out.innerHTML = errBox(e); }
+}
 V.titles = () => {
   view.innerHTML = `<div class="card"><h2>✍️ مقيّم ومولّد العناوين</h2><input id="kw" placeholder="الكلمة المفتاحية" style="width:100%;margin-bottom:8px"><textarea id="t" placeholder="اكتب العنوان هنا…"></textarea><div id="res"></div></div>
   <div class="card"><h3>أفكار عناوين للكلمة دي</h3><div id="ideas" class="muted">اكتب كلمة مفتاحية</div></div>`;
