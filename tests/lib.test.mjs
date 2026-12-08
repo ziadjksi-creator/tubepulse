@@ -36,3 +36,11 @@ t('chapters', () => assert.equal(L.extractChapters('0:00 a\n1:02:03 b\nno').leng
 t('engagement/vph', () => { assert.equal(L.engagementRate({ views: 1000, likes: 40, comments: 10 }), 5); assert.ok(L.viewsPerHour({ views: 100, publishedAt: new Date(Date.now() - 36e5 * 10).toISOString() }) - 10 < 0.1); });
 t('topTags', () => assert.deepEqual(L.topTags([{ tags: ['A', 'b'] }, { tags: ['a'] }])[0], { tag: 'a', n: 2 }));
 t('uploadsPerWeek', () => { const d = (n) => new Date(Date.now() - n * 864e5).toISOString(); assert.equal(Math.round(L.uploadsPerWeek([{ publishedAt: d(0) }, { publishedAt: d(7) }, { publishedAt: d(14) }])), 1); });
+t('breadthScore', () => { assert.equal(L.breadthScore(0), 0); assert.ok(L.breadthScore(160) >= 99); assert.ok(L.breadthScore(20) > 0 && L.breadthScore(20) < L.breadthScore(100)); });
+t('volumeScoreV2', () => {
+  const est = L.volumeScoreV2({ positions: [0, 1], childCount: 120, googleChildCount: 80 });
+  assert.equal(est.source, 'estimate'); assert.ok(est.score > 60);
+  const real = L.volumeScoreV2({ positions: [0, 1], childCount: 120, googleChildCount: 80, trends: 20 });
+  assert.equal(real.source, 'trends'); assert.ok(real.score < est.score, 'trends should pull score toward real value');
+  assert.equal(L.volumeScoreV2({ positions: [-1], childCount: 0, googleChildCount: 0 }).score, 0);
+});

@@ -117,7 +117,7 @@ export async function categories(regionCode = 'EG') {
 }
 
 // Autocomplete via JSONP (no CORS on this endpoint)
-export function suggest(q, { hl = 'ar', gl = 'EG' } = {}) {
+export function suggest(q, { hl = 'ar', gl = 'EG', ds = 'yt' } = {}) {
   return new Promise((resolve) => {
     if (!q) return resolve([]);
     const cb = 'tp_cb_' + Math.random().toString(36).slice(2);
@@ -125,8 +125,46 @@ export function suggest(q, { hl = 'ar', gl = 'EG' } = {}) {
     const done = (v) => { delete window[cb]; s.remove(); resolve(v); };
     window[cb] = (d) => done((d?.[1] || []).map((x) => (Array.isArray(x) ? x[0] : x)));
     s.onerror = () => done([]);
-    s.src = `https://suggestqueries.google.com/complete/search?client=youtube&ds=yt&hl=${hl}&gl=${gl}&q=${encodeURIComponent(q)}&jsonp=${cb}`;
+    s.src = `https://suggestqueries.google.com/complete/search?client=youtube&ds=${ds}&hl=${hl}&gl=${gl}&q=${encodeURIComponent(q)}&jsonp=${cb}`;
     document.head.appendChild(s);
     setTimeout(() => window[cb] && done([]), 6000);
   });
+}
+
+// Expand autocomplete to measure demand breadth (long-tail) + depth (self-rank),
+// across both YouTube and Google-web suggestions. Pure public autocomplete.
+const EXP = ['', ' ا', ' ب', ' ت', ' ح', ' د', ' ر', ' س', ' ع', ' ف', ' ق', ' ك', ' ل', ' م', ' ن', ' ه', ' و', ' ي', ' 2026', ' a'];
+export async function expandSuggest(q, { hl = 'ar', gl = 'EG' } = {}) {
+  const base = q.trim().toLowerCase();
+  const fire = (ds) => Promise.all(EXP.map((e) => suggest(q + e, { hl, gl, ds })));
+  const [ytAll, webAll] = await Promise.all([fire('yt'), fire('')]);
+  const collect = (lists) => { const set = new Set(); for (const l of lists) for (const x of l) { const k = String(x).toLowerCase().trim(); if (k && k !== base && k.includes(base)) set.add(k); } return set; };
+  const ytKids = collect(ytAll), webKids = collect(webAll);
+  // depth: rank of q in autocomplete of its own prefixes
+  const prefixes = []; for (let i = 1; i <= 3 && q.length - i >= 2; i++) prefixes.push(q.slice(0, q.length - i));
+  const prefSugs = await Promise.all(prefixes.map((p) => suggest(p, { hl, gl, ds: 'yt' })));
+  const positions = prefSugs.map((s) => s.findIndex((x) => x.toLowerCase() === base));
+  if (!positions.length) positions.push(ytAll[0]?.length ? 0 : -1);
+  const related = [...new Set([...(ytAll[0] || []), ...(webAll[0] || []), ...ytKids, ...webKids])].filter((x) => x.toLowerCase() !== base);
+  return { childCount: ytKids.size, googleChildCount: webKids.size, positions, related, ytKids: [...ytKids], webKids: [...webKids] };
+}
+
+// Real Google Trends via a proxy the user owns (see worker.js). Cached 12h. null if unavailable.
+export async function trendsVolume(keyword, { geo, hl = 'ar' } = {}) {
+  const proxy = store.get('proxyUrl');
+  if (!proxy) return null;
+  geo = geo || store.get('region', 'EG');
+  const ck = `trends_${geo}_${keyword}`.toLowerCase();
+  const cached = store.get(ck);
+  if (cached && Date.now() - cached.t < 12 * 3600e3) return cached.d;
+  try {
+    const u = new URL(proxy);
+    u.searchParams.set('kw', keyword); u.searchParams.set('geo', geo); u.searchParams.set('hl', hl);
+    const r = await fetch(u, { signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    if (typeof j.value !== 'number') return null;
+    store.set(ck, { t: Date.now(), d: j });
+    return j;
+  } catch { return null; }
 }

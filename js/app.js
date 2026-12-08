@@ -48,18 +48,17 @@ async function runKeyword(q) {
   const out = $('#out'); out.innerHTML = loading('بنحلل الكلمة…');
   try {
     const opts = { hl: lang(), gl: region() };
-    const prefixes = []; for (let i = 1; i <= 3 && q.length - i >= 2; i++) prefixes.push(q.slice(0, q.length - i));
-    const [related, prefSugs, search] = await Promise.all([
-      A.suggest(q, opts),
-      Promise.all(prefixes.map((p) => A.suggest(p, opts))),
+    const [exp, trends, search] = await Promise.all([
+      A.expandSuggest(q, opts),
+      A.trendsVolume(q, { geo: region(), hl: lang() }),
       A.searchVideos(q, { max: 25, regionCode: region(), relevanceLanguage: lang() }),
     ]);
-    const positions = prefSugs.map((s) => s.findIndex((x) => x.toLowerCase() === q.toLowerCase()));
-    if (!positions.length) positions.push(related.length ? 0 : -1);
     const vids = search.videos;
     const chans = await A.getChannels(vids.map((v) => v.channelId));
     const subsBy = new Map(chans.map((c) => [c.id, c.subs || 0]));
-    const volume = L.volumeScore(positions);
+    const vol = L.volumeScoreV2({ positions: exp.positions, childCount: exp.childCount, googleChildCount: exp.googleChildCount, trends: trends?.value ?? null });
+    const volume = vol.score;
+    const volReal = vol.source === 'trends';
     const competition = L.competitionScore({
       medianViews: L.median(vids.map((v) => v.views)),
       medianSubs: L.median(vids.map((v) => subsBy.get(v.channelId) || 0)),
@@ -69,12 +68,14 @@ async function runKeyword(q) {
     const overall = L.overallScore(volume, competition);
     const tags = L.topTags(vids, 25);
     const recent = vids.filter((v) => L.hoursSince(v.publishedAt) < 24 * 30).length;
-    const moreRelated = (await Promise.all(['', ' ', ' ا', ' a'].slice(1).map((s) => A.suggest(q + s, opts)))).flat();
-    const allRel = [...new Set([...related, ...moreRelated])].filter((x) => x.toLowerCase() !== q.toLowerCase()).slice(0, 30);
+    const allRel = exp.related.slice(0, 30);
+    const rising = (trends?.rising || []).slice(0, 12);
     out.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>«${esc(q)}»</h2><button class="ghost" data-act="save" data-type="keyword" data-key="${esc(q)}" data-meta="${overall}">⭐ احفظ</button></div>
-      <div class="grid">${scoreCircle(overall, 'السكور العام')}${scoreCircle(volume, 'حجم البحث (تقدير)')}${scoreCircle(100 - competition, 'سهولة المنافسة')}</div>
+      <div class="grid">${scoreCircle(overall, 'السكور العام')}${scoreCircle(volume, volReal ? 'حجم البحث (Trends)' : 'حجم البحث (تقدير)')}${scoreCircle(100 - competition, 'سهولة المنافسة')}</div>
+      <div class="muted" style="font-size:12px;margin-top:8px">${volReal ? '✔ حجم البحث مبني على بيانات Google Trends حقيقية (متوسط آخر 12 شهر على يوتيوب).' : 'ℹ️ حجم البحث تقدير من اتساع وعمق اقتراحات يوتيوب وجوجل (' + exp.childCount + '+' + exp.googleChildCount + ' كلمة طويلة). فعّل Trends من الإعدادات لرقم حقيقي.'}</div>
       <div class="grid" style="margin-top:12px">${stat(L.fmtNum(search.total), 'نتايج')}${stat(L.fmtNum(L.median(vids.map((v) => v.views))), 'متوسط مشاهدات أول 25')}${stat(L.fmtNum(L.median(vids.map((v) => subsBy.get(v.channelId) || 0))), 'متوسط مشتركين القنوات')}${stat(recent, 'فيديوهات آخر 30 يوم')}</div></div>
       <div class="card"><h3>كلمات مرتبطة</h3>${allRel.map((x) => `<span class="chip" data-kw="${esc(x)}">${esc(x)}</span>`).join('') || '<span class="muted">مفيش</span>'}</div>
+      ${rising.length ? `<div class="card"><h3>🔺 كلمات صاعدة (Trends)</h3>${rising.map((r) => `<span class="chip" data-kw="${esc(r.query || r)}">${esc(r.query || r)}${r.value ? ` <span class="pos">+${esc(r.value)}</span>` : ''}</span>`).join('')}</div>` : ''}
       <div class="card"><h3>أكتر التاجات استخدامًا عند المنافسين</h3>${tags.map((t) => `<span class="tag">${esc(t.tag)} <span class="muted">×${t.n}</span></span>`).join('') || '<span class="muted">مفيش تاجات</span>'}
       ${tags.length ? `<div style="margin-top:8px"><button class="ghost" data-act="copy" data-text="${esc(tags.map((t) => t.tag).join(', '))}">📋 انسخ التاجات</button></div>` : ''}</div>
       <div class="card"><h3>أعلى الفيديوهات</h3>${videoTable(vids, { extra: { h: 'مشتركين', f: (v) => L.fmtNum(subsBy.get(v.channelId)) } })}</div>`;
@@ -225,11 +226,14 @@ V.settings = () => {
   view.innerHTML = `<div class="card"><h2>⚙️ الإعدادات</h2>
   <h3>YouTube Data API Key</h3><div class="row"><input class="grow" id="key" type="password" placeholder="AIza…" value="${esc(store.get('apiKey', ''))}"><button class="btn" id="sv">احفظ واختبر</button></div><div id="kr"></div>
   <details style="margin-top:8px"><summary class="muted">ازاي أجيب مفتاح مجاني؟</summary><ol class="muted" style="font-size:13px;line-height:1.8"><li>افتح console.cloud.google.com واعمل مشروع جديد.</li><li>من APIs & Services ← Library فعّل «YouTube Data API v3».</li><li>من Credentials ← Create credentials ← API key، وانسخه هنا.</li><li>الحد المجاني 10,000 وحدة يوميًا (بحث الكلمة الواحدة ≈ 102 وحدة).</li></ol></details>
+  <h3>Google Trends (حجم بحث حقيقي)</h3><div class="row"><input class="grow" id="px" placeholder="رابط البروكسي ..workers.dev" value="${esc(store.get('proxyUrl', ''))}"><button class="btn" id="svpx">احفظ واختبر</button></div><div id="pxr"></div>
+  <details style="margin-top:8px"><summary class="muted">ازاي أفعّله؟ (مرة واحدة)</summary><ol class="muted" style="font-size:13px;line-height:1.8"><li>اعمل حساب مجاني على Cloudflare ← Workers.</li><li>اعمل Worker جديد والصق فيه كود <b>worker.js</b> الموجود في مستودع المشروع.</li><li>انشره وانسخ رابطه (بينتهي بـ workers.dev) وحطه هنا.</li><li>بعدها حجم البحث هيبقى من Google Trends الحقيقي بدل التقدير. البيانات نسبية (٠-١٠٠) وبتتكاش ١٢ ساعة.</li></ol></details>
   <h3>الدولة واللغة</h3><div class="row"><select id="rg">${REGIONS.map(([c, n]) => `<option value="${c}" ${c === region() ? 'selected' : ''}>${n}</option>`).join('')}</select><select id="lg"><option value="ar" ${lang() === 'ar' ? 'selected' : ''}>عربي</option><option value="en" ${lang() === 'en' ? 'selected' : ''}>English</option></select></div>
   <h3>بياناتك</h3><div class="row"><button class="ghost" id="exp">⬇️ تصدير</button><label class="ghost">⬆️ استيراد <input type="file" id="imp" accept=".json" hidden></label></div>
   <h3>الإصدار</h3><p>الإصدار الحالي: <b>${esc(APP_VERSION)}</b> — التطبيق بيتحدث لوحده أول ما ينزل إصدار جديد.</p></div>`;
   $('#rg').onchange = () => store.set('region', $('#rg').value);
   $('#lg').onchange = () => store.set('lang', $('#lg').value);
+  $('#svpx').onclick = async () => { store.set('proxyUrl', $('#px').value.trim()); $('#pxr').innerHTML = loading('بنختبر Trends…'); const d = await A.trendsVolume('youtube', { geo: region(), hl: lang() }); $('#pxr').innerHTML = d && typeof d.value === 'number' ? `<p class="ok">✔ شغال — قيمة تجريبية: ${d.value}/100</p>` : '<div class="err">مرجعش رقم. اتأكد من الرابط وإن الـ Worker منشور.</div>'; };
   $('#sv').onclick = async () => { store.set('apiKey', $('#key').value.trim()); $('#kr').innerHTML = loading('بنختبر…'); try { await A.trending({ max: 1, regionCode: region() }); $('#kr').innerHTML = '<p class="ok">✔ المفتاح شغال</p>'; } catch (e) { $('#kr').innerHTML = errBox(e); } };
   $('#exp').onclick = () => { const d = {}; for (const k of ['saved', 'competitors', 'snaps', 'region', 'lang']) d[k] = store.get(k); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: 'application/json' })); a.download = 'tubepulse-data.json'; a.click(); };
   $('#imp').onchange = async (e) => { try { const d = JSON.parse(await e.target.files[0].text()); for (const [k, v] of Object.entries(d)) if (v != null) store.set(k, v); toast('اتستورد ✔'); } catch { toast('الملف مش صحيح'); } };

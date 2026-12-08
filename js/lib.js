@@ -96,6 +96,22 @@ export function competitionScore({ medianViews, medianSubs, exactTitleShare, tot
   const r = clamp((Math.log10(Math.max(totalResults, 1)) / 7) * 100);
   return Math.round(v * 0.35 + s * 0.3 + t * 0.2 + r * 0.15);
 }
+// ---- Volume v2: breadth (autocomplete long-tail) + depth + optional real Trends ----
+export function breadthScore(childCount, cap = 160) {
+  if (!childCount) return 0;
+  return Math.round(Math.min(100, (Math.log10(childCount + 1) / Math.log10(cap)) * 100));
+}
+// positions: self-rank of the keyword in autocomplete of its own prefixes (depth)
+// childCount / googleChildCount: # of long-tail suggestions branching off the keyword
+// trends: real Google Trends 12-mo average 0..100 on the YouTube property, or null
+export function volumeScoreV2({ positions = [], childCount = 0, googleChildCount = 0, trends = null }) {
+  const depth = volumeScore(positions);
+  const breadth = Math.round(breadthScore(childCount) * 0.6 + breadthScore(googleChildCount) * 0.4);
+  const base = Math.round(breadth * 0.55 + depth * 0.45);
+  if (trends != null && trends >= 0) return { score: Math.round(trends * 0.5 + base * 0.5), source: 'trends', base, trends, breadth, depth };
+  return { score: base, source: 'estimate', base, breadth, depth };
+}
+
 export function overallScore(volume, competition) {
   return Math.round(clamp(volume * 0.5 + (100 - competition) * 0.5));
 }
