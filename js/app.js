@@ -48,37 +48,41 @@ async function runKeyword(q) {
   const out = $('#out'); out.innerHTML = loading('بنحلل الكلمة…');
   try {
     const opts = { hl: lang(), gl: region() };
-    const [exp, trends, search] = await Promise.all([
+    // Keyless signals first (work with no API key)
+    const [exp, trends] = await Promise.all([
       A.expandSuggest(q, opts),
       A.trendsVolume(q, { geo: region(), hl: lang() }),
-      A.searchVideos(q, { max: 25, regionCode: region(), relevanceLanguage: lang() }),
     ]);
-    const vids = search.videos;
-    const chans = await A.getChannels(vids.map((v) => v.channelId));
-    const subsBy = new Map(chans.map((c) => [c.id, c.subs || 0]));
+    // Search enrichment needs a key — optional
+    let search = null, keyMsg = '';
+    try { search = await A.searchVideos(q, { max: 25, regionCode: region(), relevanceLanguage: lang() }); }
+    catch (e) { if (['nokey', 'key', 'quota', 'http'].includes(e.code)) keyMsg = e.message; else throw e; }
+    const hasSearch = !!search;
+    const vids = hasSearch ? search.videos : [];
+    let subsBy = new Map();
+    if (hasSearch) { const chans = await A.getChannels(vids.map((v) => v.channelId)); subsBy = new Map(chans.map((c) => [c.id, c.subs || 0])); }
     const vol = L.volumeScoreV2({ positions: exp.positions, childCount: exp.childCount, googleChildCount: exp.googleChildCount, trends: trends?.value ?? null });
-    const volume = vol.score;
-    const volReal = vol.source === 'trends';
-    const competition = L.competitionScore({
+    const volume = vol.score; const volReal = vol.source === 'trends';
+    const competition = hasSearch ? L.competitionScore({
       medianViews: L.median(vids.map((v) => v.views)),
       medianSubs: L.median(vids.map((v) => subsBy.get(v.channelId) || 0)),
       exactTitleShare: vids.length ? vids.filter((v) => v.title.toLowerCase().includes(q.toLowerCase())).length / vids.length : 0,
       totalResults: search.total,
-    });
-    const overall = L.overallScore(volume, competition);
-    const tags = L.topTags(vids, 25);
+    }) : null;
+    const overall = hasSearch ? L.overallScore(volume, competition) : volume;
+    const tags = hasSearch ? L.topTags(vids, 25) : [];
     const recent = vids.filter((v) => L.hoursSince(v.publishedAt) < 24 * 30).length;
     const allRel = exp.related.slice(0, 30);
     const rising = (trends?.rising || []).slice(0, 12);
     out.innerHTML = `<div class="card"><div class="row" style="justify-content:space-between"><h2>«${esc(q)}»</h2><button class="ghost" data-act="save" data-type="keyword" data-key="${esc(q)}" data-meta="${overall}">⭐ احفظ</button></div>
-      <div class="grid">${scoreCircle(overall, 'السكور العام')}${scoreCircle(volume, volReal ? 'حجم البحث (Trends)' : 'حجم البحث (تقدير)')}${scoreCircle(100 - competition, 'سهولة المنافسة')}</div>
-      <div class="muted" style="font-size:12px;margin-top:8px">${volReal ? '✔ حجم البحث مبني على بيانات Google Trends حقيقية (متوسط آخر 12 شهر على يوتيوب).' : 'ℹ️ حجم البحث تقدير من اتساع وعمق اقتراحات يوتيوب وجوجل (' + exp.childCount + '+' + exp.googleChildCount + ' كلمة طويلة). فعّل Trends من الإعدادات لرقم حقيقي.'}</div>
-      <div class="grid" style="margin-top:12px">${stat(L.fmtNum(search.total), 'نتايج')}${stat(L.fmtNum(L.median(vids.map((v) => v.views))), 'متوسط مشاهدات أول 25')}${stat(L.fmtNum(L.median(vids.map((v) => subsBy.get(v.channelId) || 0))), 'متوسط مشتركين القنوات')}${stat(recent, 'فيديوهات آخر 30 يوم')}</div></div>
-      <div class="card"><h3>كلمات مرتبطة</h3>${allRel.map((x) => `<span class="chip" data-kw="${esc(x)}">${esc(x)}</span>`).join('') || '<span class="muted">مفيش</span>'}</div>
+      <div class="grid">${scoreCircle(overall, hasSearch ? 'السكور العام' : 'السكور (حجم فقط)')}${scoreCircle(volume, volReal ? 'حجم البحث (Trends)' : 'حجم البحث (تقدير)')}${hasSearch ? scoreCircle(100 - competition, 'سهولة المنافسة') : ''}</div>
+      <div class="muted" style="font-size:12px;margin-top:8px">${volReal ? '✔ حجم البحث مبني على بيانات Google Trends حقيقية (متوسط آخر 12 شهر على يوتيوب).' : 'ℹ️ حجم البحث تقدير من اتساع وعمق اقتراحات يوتيوب وجوجل (' + exp.childCount + '+' + exp.googleChildCount + ' كلمة طويلة).'}</div>
+      ${hasSearch ? `<div class="grid" style="margin-top:12px">${stat(L.fmtNum(search.total), 'نتايج')}${stat(L.fmtNum(L.median(vids.map((v) => v.views))), 'متوسط مشاهدات أول 25')}${stat(L.fmtNum(L.median(vids.map((v) => subsBy.get(v.channelId) || 0))), 'متوسط مشتركين القنوات')}${stat(recent, 'فيديوهات آخر 30 يوم')}</div>` : `<div class="err" style="margin-top:12px">ℹ️ المنافسة وأعلى الفيديوهات محتاجة مفتاح YouTube API (ضيفه بعدين من <a href="#settings" style="color:#fff">الإعدادات</a>). باقي التحليل تحت شغّال بدون مفتاح.</div>`}</div>
+      <div class="card"><h3>كلمات مرتبطة (${allRel.length})</h3>${allRel.map((x) => `<span class="chip" data-kw="${esc(x)}">${esc(x)}</span>`).join('') || '<span class="muted">مفيش</span>'}</div>
       ${rising.length ? `<div class="card"><h3>🔺 كلمات صاعدة (Trends)</h3>${rising.map((r) => `<span class="chip" data-kw="${esc(r.query || r)}">${esc(r.query || r)}${r.value ? ` <span class="pos">+${esc(r.value)}</span>` : ''}</span>`).join('')}</div>` : ''}
-      <div class="card"><h3>أكتر التاجات استخدامًا عند المنافسين</h3>${tags.map((t) => `<span class="tag">${esc(t.tag)} <span class="muted">×${t.n}</span></span>`).join('') || '<span class="muted">مفيش تاجات</span>'}
-      ${tags.length ? `<div style="margin-top:8px"><button class="ghost" data-act="copy" data-text="${esc(tags.map((t) => t.tag).join(', '))}">📋 انسخ التاجات</button></div>` : ''}</div>
-      <div class="card"><h3>أعلى الفيديوهات</h3>${videoTable(vids, { extra: { h: 'مشتركين', f: (v) => L.fmtNum(subsBy.get(v.channelId)) } })}</div>`;
+      <div class="card"><a class="btn" href="#ideas/${encodeURIComponent(q)}">💡 هات أفكار فيديوهات من الكلمة دي</a></div>
+      ${tags.length ? `<div class="card"><h3>أكتر التاجات استخدامًا عند المنافسين</h3>${tags.map((t) => `<span class="tag">${esc(t.tag)} <span class="muted">×${t.n}</span></span>`).join('')}<div style="margin-top:8px"><button class="ghost" data-act="copy" data-text="${esc(tags.map((t) => t.tag).join(', '))}">📋 انسخ التاجات</button></div></div>` : ''}
+      ${hasSearch ? `<div class="card"><h3>أعلى الفيديوهات</h3>${videoTable(vids, { extra: { h: 'مشتركين', f: (v) => L.fmtNum(subsBy.get(v.channelId)) } })}</div>` : ''}`;
   } catch (e) { out.innerHTML = errBox(e); }
 }
 
@@ -300,6 +304,7 @@ async function checkUpdate(manual) {
   setInterval(checkUpdate, 60000);
   document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && checkUpdate());
   $('#btnUpdate').onclick = () => checkUpdate(true);
-  if (!store.get('apiKey') && !location.hash) location.hash = 'settings';
+  if (!location.hash) location.hash = 'keywords';
+  if (!store.get('apiKey')) toast('شغّال بدون مفتاح — الكلمات والأفكار والعناوين والتاجات والإضافة كلها تمام. ضيف مفتاح من الإعدادات لفتح المنافسة والترند والقنوات.', 7000);
   route();
 })();
