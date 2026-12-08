@@ -1,0 +1,48 @@
+:root{--bg:#0f1220;--card:#181c30;--card2:#1f2440;--line:#2b3156;--tx:#e8eaf6;--mut:#9aa1c8;--acc:#ff4d6d;--acc2:#6c7bff;--good:#2ecc8f;--ok:#7bd36b;--mid:#f5b942;--bad:#ff6b6b}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;font-size:15px}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.brand{font-weight:800;font-size:18px}.brand small{color:var(--mut);font-weight:500;font-size:12px;margin-inline-start:6px}
+.logo{display:inline-grid;place-items:center;width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--acc),var(--acc2));font-size:12px;margin-inline-end:4px}
+.spacer{flex:1}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:var(--bg);border-bottom:1px solid var(--line);position:sticky;top:49px;z-index:4;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{flex:none;background:var(--card);color:var(--mut);border:1px solid var(--line);border-radius:999px;padding:7px 14px;cursor:pointer;font:inherit}
+.tabs button.on{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border-color:transparent}
+main{padding:14px;max-width:1100px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input,select,textarea{background:var(--card2);color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;min-width:0}
+input.grow,textarea.grow{flex:1}
+textarea{width:100%;min-height:90px}
+button{font:inherit;cursor:pointer}
+.btn{background:linear-gradient(135deg,var(--acc),var(--acc2));color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700}
+.btn:disabled{opacity:.5}
+.ghost{background:transparent;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:7px 12px}
+.chip{display:inline-block;background:var(--card2);border:1px solid var(--line);border-radius:999px;padding:4px 11px;margin:3px;cursor:pointer;font-size:13px}
+.chip:hover{border-color:var(--acc2)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.stat{background:var(--card2);border-radius:12px;padding:12px;text-align:center}
+.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
+.score{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-size:26px;font-weight:800;margin:auto;border:6px solid var(--mut)}
+.score.good{border-color:var(--good)}.score.ok{border-color:var(--ok)}.score.mid{border-color:var(--mid)}.score.bad{border-color:var(--bad)}
+.lbl{text-align:center;margin-top:6px;color:var(--mut);font-size:13px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:start;vertical-align:middle}
+th{color:var(--mut);font-weight:600;font-size:12px}
+.vt{display:flex;gap:10px;align-items:center;min-width:220px}
+.vt img{width:96px;height:54px;object-fit:cover;border-radius:8px;flex:none;background:var(--card2)}
+.vt a{color:var(--tx);text-decoration:none;font-weight:600}
+.scroll{overflow-x:auto}
+h2{margin:4px 0 10px;font-size:17px}h3{margin:12px 0 6px;font-size:15px;color:var(--mut)}
+.ok{color:var(--ok)}.no{color:var(--bad)}.muted{color:var(--mut)}
+.chk{padding:5px 0;border-bottom:1px dashed var(--line)}
+.bars{display:flex;align-items:flex-end;gap:3px;height:120px}
+.bars div{flex:1;background:linear-gradient(var(--acc2),var(--acc));border-radius:4px 4px 0 0;min-width:4px}
+.toast{position:fixed;bottom:18px;inset-inline:14px;margin:auto;max-width:420px;background:var(--card2);border:1px solid var(--acc2);border-radius:12px;padding:12px 14px;text-align:center;z-index:20}
+.err{background:#3a1d28;border:1px solid var(--bad);padding:10px 12px;border-radius:10px;margin:10px 0}
+.spin{display:inline-block;width:16px;height:16px;border:3px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle}
+@keyframes s{to{transform:rotate(360deg)}}
+.tag{display:inline-block;background:var(--card2);border-radius:6px;padding:2px 8px;margin:2px;font-size:12px}
+.pos{color:var(--good)}.neg{color:var(--bad)}
+@media(max-width:600px){main{padding:10px}.vt img{width:80px;height:45px}}
